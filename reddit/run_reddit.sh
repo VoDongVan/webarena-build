@@ -59,10 +59,13 @@ sed -i "s/listen \[::\]:80/listen \[::\]:$PORT/g" "$WORKDIR/custom_configs/conf_
 # Use Unix socket for FastCGI to avoid TCP port 9000 conflicts on shared HPC nodes
 sed -i "s|fastcgi_pass 127.0.0.1:9000|fastcgi_pass unix:/run/php-fpm.sock|g" "$WORKDIR/custom_configs/conf_default.conf"
 
-# Patch PHP-FPM pool to use Unix socket instead of TCP port 9000
-apptainer exec $SIF_FILE cat /usr/local/etc/php-fpm.d/www.conf > "$WORKDIR/custom_configs/www.conf"
-sed -i "s|listen = 127.0.0.1:9000|listen = /run/php-fpm.sock|g" "$WORKDIR/custom_configs/www.conf"
-echo "listen.mode = 0666" >> "$WORKDIR/custom_configs/www.conf"
+# Override PHP-FPM listen to Unix socket; zz-docker.conf sets listen=9000 and loads
+# after www.conf alphabetically, so we use zzz-socket.conf to win the ordering race.
+cat > "$WORKDIR/custom_configs/zzz-socket.conf" << 'EOF'
+[www]
+listen = /run/php-fpm.sock
+listen.mode = 0666
+EOF
 
 # Patch Nginx main config for SSD temp paths
 apptainer exec $SIF_FILE cat /etc/nginx/nginx.conf > "$WORKDIR/custom_configs/nginx.conf"
@@ -85,7 +88,7 @@ apptainer instance start \
   --bind "$WORKDIR/custom_configs/pgsql.ini:/etc/supervisor.d/pgsql.ini" \
   --bind "$WORKDIR/custom_configs/nginx.conf:/etc/nginx/nginx.conf" \
   --bind "$WORKDIR/custom_configs/conf_default.conf:/etc/nginx/conf.d/default.conf" \
-  --bind "$WORKDIR/custom_configs/www.conf:/usr/local/etc/php-fpm.d/www.conf" \
+  --bind "$WORKDIR/custom_configs/zzz-socket.conf:/usr/local/etc/php-fpm.d/zzz-socket.conf" \
   --bind "$WORKSPACE/pgsql:/usr/local/pgsql/data" \
   --bind "$WORKSPACE/run:/run" \
   --bind "$WORKSPACE/run:/var/run" \
