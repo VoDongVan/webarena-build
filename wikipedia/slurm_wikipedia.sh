@@ -4,7 +4,7 @@
 #SBATCH -N 1
 #SBATCH -c 2
 #SBATCH --mem=8G
-#SBATCH -t 8:00:00
+#SBATCH -t 24:00:00
 #SBATCH -o /scratch3/workspace/vdvo_umass_edu-CS696_S26/webarena_build/wikipedia/slurm_wikipedia.out
 
 echo "=== webarena_wikipedia starting on $(hostname) at $(date) ==="
