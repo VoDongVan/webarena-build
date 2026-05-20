@@ -7,6 +7,7 @@ webarena_data/
 
 # Runtime hostname files written by SLURM jobs
 homepage/.*_node
+nodedir_*/
 
 # Python
 homepage/venv/

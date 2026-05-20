@@ -8,7 +8,8 @@
 #SBATCH -o /scratch3/workspace/vdvo_umass_edu-CS696_S26/webarena_build/homepage/slurm_homepage.out
 
 echo "=== webarena_homepage starting on $(hostname) at $(date) ==="
-echo "$(hostname)" > /scratch3/workspace/vdvo_umass_edu-CS696_S26/webarena_build/homepage/.homepage_node
+NODEDIR="${NODEDIR:-/scratch3/workspace/vdvo_umass_edu-CS696_S26/webarena_build/homepage}"
+echo "$(hostname)" > "${NODEDIR}/.homepage_node"
 
 bash /scratch3/workspace/vdvo_umass_edu-CS696_S26/webarena_build/homepage/run_homepage.sh
 

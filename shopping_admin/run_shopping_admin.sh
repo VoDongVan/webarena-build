@@ -26,6 +26,15 @@ echo "=== Shopping Admin starting on $NODE at $(date) ==="
 # --- 1. Fresh Start: Environment Prep ---
 apptainer instance stop $INSTANCE_NAME 2>/dev/null || true
 
+# --- Pre-flight port check: requeue if needed ports are already in use ---
+for _port in 7780 9000; do
+    if ss -tlnp 2>/dev/null | grep -q ":${_port} "; then
+        echo "Port $_port in use on $(hostname), requeueing..."
+        [[ -n "${SLURM_JOB_ID:-}" ]] && scontrol requeue "$SLURM_JOB_ID"
+        exit 0
+    fi
+done
+
 echo "Wiping and recreating local workspace in $WORKSPACE..."
 rm -rf "$WORKSPACE"
 mkdir -p "$WORKSPACE/mysql" "$WORKSPACE/esdata" "$WORKSPACE/run/mysqld" \
@@ -160,7 +169,7 @@ done
 
 # Finalize readiness for service discovery — written only after both storefront
 # AND admin are confirmed responsive, so the agent never races ahead.
-echo "$NODE" > "$WORKDIR/../homepage/.shopping_admin_node"
+echo "$NODE" > "${NODEDIR:-$WORKDIR/../homepage}/.shopping_admin_node"
 
 echo "=== Shopping Admin Freshly Deployed ==="
 echo "URL: http://$NODE:$PORT"

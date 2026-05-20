@@ -32,6 +32,15 @@ echo "  Map:            http://$MAP_HOST:3000"
 echo ""
 echo "Homepage running at: http://$(hostname):4399"
 
+# --- Pre-flight port check: requeue if needed ports are already in use ---
+for _port in 4399; do
+    if ss -tlnp 2>/dev/null | grep -q ":${_port} "; then
+        echo "Port $_port in use on $(hostname), requeueing..."
+        [[ -n "${SLURM_JOB_ID:-}" ]] && scontrol requeue "$SLURM_JOB_ID"
+        exit 0
+    fi
+done
+
 module load python/3.12.3
 export FLASK_APP=app.py
 venv/bin/flask run --host=0.0.0.0 --port=4399

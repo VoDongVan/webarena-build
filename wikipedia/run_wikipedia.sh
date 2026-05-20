@@ -23,6 +23,15 @@ if [ ! -f "$WORKDIR/wikipedia.sif" ]; then
     exit 1
 fi
 
+# --- Pre-flight port check: requeue if needed ports are already in use ---
+for _port in 8888; do
+    if ss -tlnp 2>/dev/null | grep -q ":${_port} "; then
+        echo "Port $_port in use on $(hostname), requeueing..."
+        [[ -n "${SLURM_JOB_ID:-}" ]] && scontrol requeue "$SLURM_JOB_ID"
+        exit 0
+    fi
+done
+
 # Run kiwix-serve directly (no apptainer instance) to avoid cgroup/dbus errors
 # that occur on some nodes when using `apptainer instance start`.
 echo "Launching kiwix-serve on port 8888..."
@@ -45,5 +54,5 @@ done
 
 # Update service discovery — written only after the service is confirmed healthy
 NODE=$(hostname)
-echo "$NODE" > "$WORKDIR/../homepage/.wikipedia_node"
+echo "$NODE" > "${NODEDIR:-$WORKDIR/../homepage}/.wikipedia_node"
 echo "=== Wikipedia ready at http://$NODE:8888 ==="

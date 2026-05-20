@@ -26,6 +26,15 @@ echo "=== GitLab starting on $NODE at $(date) ==="
 # --- 1. Fresh Start: Environment Prep ---
 apptainer instance stop $INSTANCE_NAME 2>/dev/null || true
 
+# --- Pre-flight port check: requeue if needed ports are already in use ---
+for _port in 8023; do
+    if ss -tlnp 2>/dev/null | grep -q ":${_port} "; then
+        echo "Port $_port in use on $(hostname), requeueing..."
+        [[ -n "${SLURM_JOB_ID:-}" ]] && scontrol requeue "$SLURM_JOB_ID"
+        exit 0
+    fi
+done
+
 echo "Wiping and recreating local workspace in $WORKSPACE..."
 rm -rf "$WORKSPACE"
 mkdir -p "$WORKSPACE/gitlab_data" "$WORKSPACE/etc_gitlab" "$WORKSPACE/log_gitlab" \
@@ -104,7 +113,7 @@ for i in $(seq 1 60); do
 done
 
 # Update service discovery for the homepage
-echo "$NODE" > "$WORKDIR/../homepage/.gitlab_node"
+echo "$NODE" > "${NODEDIR:-$WORKDIR/../homepage}/.gitlab_node"
 
 echo "=== GitLab Freshly Deployed ==="
 echo "URL: http://$NODE:$PORT"

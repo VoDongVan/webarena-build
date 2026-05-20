@@ -26,6 +26,15 @@ echo "Initializing fresh environment in $WORKSPACE..."
 # Stop any stale instances first
 apptainer instance stop $INSTANCE_NAME 2>/dev/null || true
 
+# --- Pre-flight port check: requeue if needed ports are already in use ---
+for _port in 7770 9000; do
+    if ss -tlnp 2>/dev/null | grep -q ":${_port} "; then
+        echo "Port $_port in use on $(hostname), requeueing..."
+        [[ -n "${SLURM_JOB_ID:-}" ]] && scontrol requeue "$SLURM_JOB_ID"
+        exit 0
+    fi
+done
+
 # Completely wipe and recreate the local workspace
 rm -rf "$WORKSPACE"
 mkdir -p "$WORKSPACE/mysql" "$WORKSPACE/esdata" "$WORKSPACE/eslog" "$WORKSPACE/run/mysqld" \
@@ -108,7 +117,7 @@ apptainer exec instance://$INSTANCE_NAME \
   php /var/www/magento2/bin/magento cache:flush
 
 # Update service discovery for the homepage
-echo "$NODE" > "$(pwd)/../homepage/.shopping_node"
+echo "$NODE" > "${NODEDIR:-$(pwd)/../homepage}/.shopping_node"
 
 echo "=== Shopping Site Freshly Deployed ==="
 echo "URL: http://$NODE:$PORT"

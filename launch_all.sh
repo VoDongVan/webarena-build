@@ -4,25 +4,29 @@
 set -e
 
 BUILDDIR="$(cd "$(dirname "$0")" && pwd)"
+NODEDIR="${NODEDIR:-$BUILDDIR/homepage}"
 cd "$BUILDDIR"
 
-# 1. Clean up old node-discovery files so the homepage doesn't show "stale" nodes
+mkdir -p "$NODEDIR"
+
+# 1. Clean up old node-discovery files so stale entries are not reused
 echo "Cleaning up old service discovery files..."
-rm -f homepage/.shopping_node \
-      homepage/.shopping_admin_node \
-      homepage/.reddit_node \
-      homepage/.gitlab_node \
-      homepage/.wikipedia_node
+rm -f "$NODEDIR"/.shopping_node \
+      "$NODEDIR"/.shopping_admin_node \
+      "$NODEDIR"/.reddit_node \
+      "$NODEDIR"/.gitlab_node \
+      "$NODEDIR"/.wikipedia_node \
+      "$NODEDIR"/.homepage_node
 
 echo "=== Submitting independent services ==="
-sbatch homepage/slurm_homepage.sh
-sbatch reddit/slurm_reddit.sh
-sbatch gitlab/slurm_gitlab.sh
-sbatch wikipedia/slurm_wikipedia.sh
+sbatch --export=ALL,NODEDIR="$NODEDIR" homepage/slurm_homepage.sh
+sbatch --export=ALL,NODEDIR="$NODEDIR" reddit/slurm_reddit.sh
+sbatch --export=ALL,NODEDIR="$NODEDIR" gitlab/slurm_gitlab.sh
+sbatch --export=ALL,NODEDIR="$NODEDIR" wikipedia/slurm_wikipedia.sh
 
 echo "=== Submitting shopping environment ==="
 # We still want to track the shopping node to ensure the admin doesn't fight for resources
-SHOP_JID=$(sbatch --parsable shopping/slurm_shopping.sh)
+SHOP_JID=$(sbatch --parsable --export=ALL,NODEDIR="$NODEDIR" shopping/slurm_shopping.sh)
 echo "Shopping job: $SHOP_JID submitted."
 
 # Wait for node assignment to ensure --exclude works correctly
@@ -40,7 +44,7 @@ done
 
 echo "=== Submitting shopping_admin (avoiding $SHOP_NODE) ==="
 # Excluding the node ensures the heavy Magento instances don't saturate a single node's RAM
-sbatch --exclude="$SHOP_NODE" shopping_admin/slurm_shopping_admin.sh
+sbatch --exclude="$SHOP_NODE" --export=ALL,NODEDIR="$NODEDIR" shopping_admin/slurm_shopping_admin.sh
 
 echo ""
 echo "=== All jobs submitted successfully ==="

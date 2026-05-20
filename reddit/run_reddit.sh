@@ -26,6 +26,15 @@ echo "=== Reddit (Postmill) starting on $NODE at $(date) ==="
 # --- 1. Fresh Start: Environment Prep ---
 apptainer instance stop $INSTANCE_NAME 2>/dev/null || true
 
+# --- Pre-flight port check: requeue if needed ports are already in use ---
+for _port in 9999; do
+    if ss -tlnp 2>/dev/null | grep -q ":${_port} "; then
+        echo "Port $_port in use on $(hostname), requeueing..."
+        [[ -n "${SLURM_JOB_ID:-}" ]] && scontrol requeue "$SLURM_JOB_ID"
+        exit 0
+    fi
+done
+
 echo "Wiping and recreating local workspace in $WORKSPACE..."
 rm -rf "$WORKSPACE"
 mkdir -p "$WORKSPACE/pgsql" "$WORKSPACE/run/postgresql" "$WORKSPACE/run/nginx" \
@@ -113,7 +122,7 @@ for i in $(seq 1 30); do
 done
 
 # Update service discovery for the homepage (consistent with other scripts)
-echo "$NODE" > "$WORKDIR/../homepage/.reddit_node"
+echo "$NODE" > "${NODEDIR:-$WORKDIR/../homepage}/.reddit_node"
 
 echo "=== Reddit Freshly Deployed ==="
 echo "URL: http://$NODE:$PORT"
