@@ -42,5 +42,10 @@ def calculator():
     return render_template("calculator.html")
 
 
+@app.route("/password.html")
+def password():
+    return render_template("password.html")
+
+
 if __name__ == "__main__":
     app.run(host="0.0.0.0", port=4399)
