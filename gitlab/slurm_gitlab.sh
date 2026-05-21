@@ -4,7 +4,7 @@
 #SBATCH -N 1
 #SBATCH -c 2
 #SBATCH --mem=16G
-#SBATCH -t 24:00:00
+#SBATCH -t 28:00:00
 #SBATCH -o /scratch3/workspace/vdvo_umass_edu-CS696_S26/webarena_build/gitlab/slurm_gitlab.out
 
 echo "=== webarena_gitlab starting on $(hostname) at $(date) ==="
