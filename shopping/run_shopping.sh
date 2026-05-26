@@ -41,6 +41,8 @@ mkdir -p "$WORKSPACE/mysql" "$WORKSPACE/esdata" "$WORKSPACE/eslog" "$WORKSPACE/r
          "$WORKSPACE/run/nginx" "$WORKSPACE/run/php-fpm" "$WORKSPACE/tmp" \
          "$WORKSPACE/log/mysql" "$WORKSPACE/log/nginx" \
          "$WORKSPACE/magento_var" "$WORKSPACE/magento_generated" \
+         "$WORKSPACE/pub_static" \
+         "$WORKSPACE/magento_etc" \
          "$WORKSPACE/nginx_tmp/tmp/client_body" \
          "$WORKSPACE/nginx_tmp/tmp/proxy" \
          "$WORKSPACE/nginx_tmp/tmp/fastcgi" \
@@ -62,6 +64,12 @@ apptainer exec $SIF_FILE cp -a /var/lib/mysql/. "$WORKSPACE/mysql/"
 apptainer exec $SIF_FILE cp -a /usr/share/java/elasticsearch/data/. "$WORKSPACE/esdata/" 2>/dev/null || true
 # Magento State
 apptainer exec $SIF_FILE cp -a /var/www/magento2/var/. "$WORKSPACE/magento_var/" 2>/dev/null || true
+# Writable pub/static (bundle files written here at runtime)
+echo "Extracting pub/static (writable bind for JS bundle output)..."
+apptainer exec $SIF_FILE cp -a /var/www/magento2/pub/static/. "$WORKSPACE/pub_static/"
+# Writable app/etc (needed to patch MAGE_MODE to production)
+echo "Extracting app/etc (writable bind for production mode patch)..."
+apptainer exec $SIF_FILE cp -a /var/www/magento2/app/etc/. "$WORKSPACE/magento_etc/"
 
 # --- 3. Configuration Setup ---
 echo "Generating custom configs for port $PORT..."
@@ -92,6 +100,8 @@ apptainer instance run \
   --bind "$WORKSPACE/nginx_tmp:/var/lib/nginx" \
   --bind "$WORKSPACE/magento_var:/var/www/magento2/var" \
   --bind "$WORKSPACE/magento_generated:/var/www/magento2/generated" \
+  --bind "$WORKSPACE/pub_static:/var/www/magento2/pub/static" \
+  --bind "$WORKSPACE/magento_etc:/var/www/magento2/app/etc" \
   --env "ES_JAVA_OPTS=-Xms512m -Xmx512m" \
   $SIF_FILE $INSTANCE_NAME
 
@@ -115,6 +125,45 @@ apptainer exec instance://$INSTANCE_NAME \
 echo "Flushing Magento cache..."
 apptainer exec instance://$INSTANCE_NAME \
   php /var/www/magento2/bin/magento cache:flush
+
+echo "Switching to production mode (required for bundle <script> tag injection)..."
+apptainer exec instance://$INSTANCE_NAME \
+  php -r "
+\$f = '/var/www/magento2/app/etc/env.php';
+\$c = include \$f;
+\$c['MAGE_MODE'] = 'production';
+file_put_contents(\$f, '<?php' . PHP_EOL . 'return ' . var_export(\$c, true) . ';' . PHP_EOL);
+echo 'MAGE_MODE set to production.' . PHP_EOL;
+" 2>/dev/null
+
+echo "Enabling JS bundling..."
+apptainer exec instance://$INSTANCE_NAME \
+  php /var/www/magento2/bin/magento config:set dev/js/enable_js_bundling 1
+apptainer exec instance://$INSTANCE_NAME \
+  php /var/www/magento2/bin/magento config:set dev/js/minify_files 1
+
+echo "Flushing cache before static content deploy..."
+apptainer exec instance://$INSTANCE_NAME \
+  php /var/www/magento2/bin/magento cache:flush
+
+echo "Deploying static content (single-threaded, --jobs 1 required; ~5-15 min)..."
+apptainer exec instance://$INSTANCE_NAME \
+  php /var/www/magento2/bin/magento setup:static-content:deploy \
+    --jobs 1 -f --area frontend --theme Magento/luma en_US
+
+echo "Reloading PHP-FPM to pick up new MAGE_MODE..."
+apptainer exec instance://$INSTANCE_NAME \
+  sh -c 'kill -USR2 $(pgrep -f "php-fpm: master" | head -1) 2>/dev/null || true'
+sleep 10
+
+echo "Warming up bundle files (first page loads trigger runtime bundle generation)..."
+curl -s -L "http://$NODE:$PORT/" > /dev/null
+curl -s -L "http://$NODE:$PORT/catalog/category/view/id/3" > /dev/null
+curl -s -L "http://$NODE:$PORT/catalogsearch/result/?q=shirt" > /dev/null
+
+echo "Flushing full_page cache so agents receive HTML with bundle <script> tags..."
+apptainer exec instance://$INSTANCE_NAME \
+  php /var/www/magento2/bin/magento cache:flush full_page
 
 # Update service discovery for the homepage
 echo "$NODE" > "${NODEDIR:-$(pwd)/../homepage}/.shopping_node"
