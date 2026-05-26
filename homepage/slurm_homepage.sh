@@ -2,7 +2,7 @@
 #SBATCH -J homepage
 #SBATCH -p cpu
 #SBATCH -N 1
-#SBATCH -c 1
+#SBATCH -c 2
 #SBATCH --mem=4G
 #SBATCH -t 28:00:00
 #SBATCH -o /scratch3/workspace/vdvo_umass_edu-CS696_S26/webarena_build/homepage/slurm_homepage.out

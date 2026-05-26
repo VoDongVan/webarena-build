@@ -112,6 +112,24 @@ for i in $(seq 1 60); do
     sleep 10
 done
 
+# Reset root password to known value — the SIF's original hash is unknown.
+# Generate the hash using GitLab's embedded Ruby to guarantee bcrypt compatibility.
+echo "Resetting GitLab root password..."
+GITLAB_ROOT_HASH=$(apptainer exec instance://$INSTANCE_NAME \
+    /opt/gitlab/embedded/bin/ruby \
+    -e "require 'bcrypt'; puts BCrypt::Password.create('webarena1234!', cost: 10)" 2>/dev/null)
+if [[ -z "$GITLAB_ROOT_HASH" ]]; then
+    echo "WARNING: Failed to generate bcrypt hash — root password not reset"
+else
+    apptainer exec instance://$INSTANCE_NAME \
+        /opt/gitlab/embedded/bin/psql \
+        -h /var/opt/gitlab/postgresql \
+        -U gitlab -d gitlabhq_production \
+        -c "UPDATE users SET encrypted_password='${GITLAB_ROOT_HASH}', password_automatically_set=false, reset_password_token=NULL, reset_password_sent_at=NULL WHERE username='root';" \
+    && echo "Root password reset to 'webarena1234!' (hash: ${GITLAB_ROOT_HASH})" \
+    || echo "WARNING: Root password psql UPDATE failed — login may not work"
+fi
+
 # Update service discovery for the homepage
 echo "$NODE" > "${NODEDIR:-$WORKDIR/../homepage}/.gitlab_node"
 

@@ -2,7 +2,7 @@
 #SBATCH -J gitlab
 #SBATCH -p cpu
 #SBATCH -N 1
-#SBATCH -c 2
+#SBATCH -c 8
 #SBATCH --mem=16G
 #SBATCH -t 28:00:00
 #SBATCH -o /scratch3/workspace/vdvo_umass_edu-CS696_S26/webarena_build/gitlab/slurm_gitlab.out
